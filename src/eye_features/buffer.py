@@ -48,12 +48,19 @@ class LandmarkBuffer:
                 "head_pose": np.empty((0, 3), dtype=np.float32),
                 "timestamps_ms": np.empty(0, dtype=np.int64),
                 "face_found": np.empty(0, dtype=bool),
+                "mouth_landmarks": np.empty((0, 4, 2), dtype=np.float32),
             }
         return {
             "landmarks": np.stack([f.landmarks for f in self._frames]),
             "head_pose": np.stack([f.head_pose for f in self._frames]),
             "timestamps_ms": np.array([f.timestamp_ms for f in self._frames], dtype=np.int64),
             "face_found": np.array([f.face_found for f in self._frames], dtype=bool),
+            "mouth_landmarks":             np.stack([
+                (f.mouth_landmarks
+                 if getattr(f, "mouth_landmarks", None) is not None
+                 else np.full((4, 2), np.nan, dtype=np.float32))
+                for f in self._frames
+            ]),
         }
 
     def ear_series(self):

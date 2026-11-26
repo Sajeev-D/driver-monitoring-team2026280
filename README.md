@@ -227,6 +227,7 @@ A closed-eye reference image is not ground truth for KSS or drowsiness severity.
 models/face_landmarker.task       MediaPipe model (included)
 scripts/demo_webcam.py            Original eye-feature webcam demo (no calibration)
 scripts/demo_webcam_perclos.py    PERCLOS demo + dashboard + CSV export
+main.py                           Primary webcam + live drowsiness inference entry point
 src/eye_features/extractor.py     Original landmark extractor
 src/eye_features/buffer.py        Original rolling 60-second buffer
 src/eye_features/landmarks.py     EAR and MediaPipe eye landmark indices
@@ -240,9 +241,54 @@ recordings/metrics_*.csv         One row per second, created automatically
 recordings/buffer_*.npz          Numeric landmarks, only when you press s
 ```
 
-Press **q/Esc** to quit. Press **s** to save the numerical 60-second landmark
-buffer to `.npz`. You can disable automatic CSV writing with `--no-log`, or
-choose another file with `--log path/to/metrics.csv`.
+## Train and run live drowsiness inference
+
+Train a participant-disjoint random forest from the combined dataset:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.driver_monitoring_ml.rf_api --csv data/raw/combined.csv
+```
+
+Training, evaluation, and serialization are implemented in
+`src/driver_monitoring_ml/rf_api.py`.
+
+This writes:
+
+```text
+outputs/models/drowsiness_random_forest.joblib
+outputs/models/drowsiness_metadata.json
+```
+
+On the first run, supply open- and closed-eye calibration photos:
+
+```powershell
+.\.venv\Scripts\python.exe main.py `
+  --open_image calibration/open.jpg `
+  --closed_image calibration/closed.jpg
+```
+
+This saves `calibration/eye_calibration.json` and starts the webcam with the
+trained model and metadata loaded by default. Later, run the complete live
+webcam and inference application with:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+The model receives a 60-second rolling feature dictionary once the window is
+ready. The custom random forest outputs a binary label; it does not calculate
+a probability score. The application keeps the existing no-video/no-frame-saving
+behavior. Use `--drowsiness-model` or
+`--drowsiness-metadata` only to select alternate model artifacts.
+The dashboard shows filled green eye and mouth landmarks (eye dots match the
+original demo), alongside a prominent alertness box that shows `N/A` while the
+first 60-second window is being collected.
+On Windows, the resizable OpenCV window opens maximized and keeps the display
+aspect ratio; on other platforms, maximize it with the desktop window controls.
+
+Press **q/Esc** to quit, **d** to toggle dark mode, or **s** to save the
+numerical 60-second landmark buffer to `.npz`. You can disable automatic CSV
+writing with `--no-log`, or choose another file with `--log path/to/metrics.csv`.
 
 **CSV fields:** elapsed time, observed window time, readiness/quality, PERCLOS
 raw fraction and percent, blink count, average blink ms, prolonged closures,

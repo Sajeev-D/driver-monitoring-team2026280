@@ -6,13 +6,13 @@ Usage:
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import mediapipe as mp
 import numpy as np
 
-from .landmarks import EYES
+from .landmarks import EYES, MOUTH
 
 
 @dataclass
@@ -24,12 +24,18 @@ class FrameResult:
     head_pose:  float32 [3], (pitch, yaw, roll) in degrees. NaN if no face.
     timestamp_ms: int, the timestamp passed in for this frame.
     face_found: bool
+    mouth_landmarks: np.ndarray = field(
+        default_factory=lambda: np.full((4, 2), np.nan, dtype=np.float32)
+    )
     """
 
     landmarks: np.ndarray
     head_pose: np.ndarray
     timestamp_ms: int
     face_found: bool
+    mouth_landmarks: np.ndarray = field(
+        default_factory=lambda: np.full((4, 2), np.nan, dtype=np.float32)
+    )
 
 
 def _empty_result(timestamp_ms):
@@ -38,6 +44,7 @@ def _empty_result(timestamp_ms):
         head_pose=np.full(3, np.nan, dtype=np.float32),
         timestamp_ms=int(timestamp_ms),
         face_found=False,
+        mouth_landmarks=np.full((4, 2), np.nan, dtype=np.float32),
     )
 
 
@@ -106,12 +113,23 @@ class EyeFeatureExtractor:
                 landmarks[e, k, 0] = face[idx].x * width
                 landmarks[e, k, 1] = face[idx].y * height
 
+        mouth_landmarks = np.empty((4, 2), dtype=np.float32)
+        for k, idx in enumerate(MOUTH):
+            mouth_landmarks[k, 0] = face[idx].x * width
+            mouth_landmarks[k, 1] = face[idx].y * height
+
         head_pose = np.full(3, np.nan, dtype=np.float32)
         matrices = getattr(result, "facial_transformation_matrixes", None)
         if matrices:
             head_pose = head_pose_from_matrix(matrices[0])
 
-        return FrameResult(landmarks, head_pose, int(timestamp_ms), True)
+        return FrameResult(
+            landmarks,
+            head_pose,
+            int(timestamp_ms),
+            True,
+            mouth_landmarks,
+        )
 
     def close(self):
         self._landmarker.close()

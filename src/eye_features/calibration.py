@@ -22,6 +22,11 @@ class EyeCalibration:
     ear_open: tuple[float, float]
     ear_closed: tuple[float, float]
 
+    @classmethod
+    def generic_default(cls):
+        """Return a clearly unpersonalized EAR reference for fallback use."""
+        return cls(ear_open=(0.30, 0.30), ear_closed=(0.10, 0.10))
+
     def __post_init__(self):
         op = np.asarray(self.ear_open, dtype=float)
         cl = np.asarray(self.ear_closed, dtype=float)

@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from eye_features.buffer import LandmarkBuffer  # noqa: E402
 from eye_features.extractor import FrameResult, _empty_result  # noqa: E402
-from eye_features.landmarks import eye_aspect_ratio  # noqa: E402
+from eye_features.landmarks import eye_aspect_ratio, mouth_aspect_ratio  # noqa: E402
 
 
 def make_eye(opening):
@@ -35,6 +35,16 @@ def test_ear_open_vs_closed():
 
 def test_ear_nan_when_missing():
     assert np.isnan(eye_aspect_ratio(np.full((6, 2), np.nan)))
+
+
+def test_mouth_aspect_ratio():
+    mouth = np.array([
+        [0, 0],
+        [30, 0],
+        [15, 2],
+        [15, 8],
+    ], dtype=np.float32)
+    assert abs(mouth_aspect_ratio(mouth) - 0.2) < 1e-6
 
 
 def test_buffer_is_time_based():

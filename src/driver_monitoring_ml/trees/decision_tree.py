@@ -6,7 +6,6 @@ sys.path.insert(0, str(project_root)) # put the project root in the import path
 
 import numpy as np
 from src.driver_monitoring_ml.trees.node import Node
-from src.driver_monitoring_ml.trees.criterion import information_gain
 from configs import config
 import logging
 
@@ -112,24 +111,56 @@ class DecisionTreeClassifier:
 
             features = self.random_number_generator.choice(num_features, k, replace=False) # randomly picks features to consider at this split
 
-        for feature in features: # looping through all columns i.e. features
-            thresholds = np.unique(X[:, feature]) # getting the array of unique values in the current column
-            for threshold in thresholds: # treating each value in the column as a threshold
-                left_indices = np.where(X[:, feature] <= threshold)[0] # left child indexes
-                right_indices = np.where(X[:, feature] > threshold)[0] # right child indexes
+        if num_samples < 2:
+            return best_feature, best_threshold, best_gain
 
-                if len(left_indices) == 0 or len(right_indices) == 0:
-                    continue
+        num_ones = np.count_nonzero(y != 0)
+        num_zeros = num_samples - num_ones
+        parent_gini = (
+            1
+            - (num_zeros / num_samples) ** 2
+            - (num_ones / num_samples) ** 2
+        )
 
-                left_labels = y[left_indices] # left child label array
-                right_labels = y[right_indices] # right child label array
+        for feature in features:
+            feature_values = X[:, feature]
+            sort_order = np.argsort(feature_values, kind="stable")
+            sorted_values = feature_values[sort_order]
+            sorted_labels = y[sort_order]
+            boundary_indices = np.flatnonzero(sorted_values[:-1] != sorted_values[1:])
 
-                gain = information_gain(y, left_labels, right_labels)
+            if boundary_indices.size == 0:
+                continue
 
-                if gain > best_gain: 
-                    best_gain = gain
-                    best_feature = feature
-                    best_threshold = threshold
+            # tells how many 1s are in the left split for each boundary index
+            cumulative_ones = np.cumsum(sorted_labels != 0, dtype=np.int64) 
+            left_counts = boundary_indices + 1
+            left_ones = cumulative_ones[boundary_indices]
+            right_counts = num_samples - left_counts
+            right_ones = num_ones - left_ones
+
+            left_zeros = left_counts - left_ones
+            right_zeros = right_counts - right_ones
+            
+            left_gini = 1 - (
+                (left_zeros / left_counts) ** 2
+                + (left_ones / left_counts) ** 2
+            )
+            right_gini = 1 - (
+                (right_zeros / right_counts) ** 2
+                + (right_ones / right_counts) ** 2
+            )
+            gains = parent_gini - (
+                (left_counts / num_samples) * left_gini
+                + (right_counts / num_samples) * right_gini
+            )
+
+            best_index = int(np.argmax(gains))
+            gain = gains[best_index]
+            if gain > best_gain:
+                best_gain = gain
+                best_feature = feature
+                best_threshold = sorted_values[boundary_indices[best_index]]
 
         return best_feature, best_threshold, best_gain
 

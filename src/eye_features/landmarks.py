@@ -14,9 +14,26 @@ import numpy as np
 
 RIGHT_EYE = (33, 160, 158, 133, 153, 144)
 LEFT_EYE = (362, 385, 387, 263, 373, 380)
+MOUTH = (61, 291, 13, 14)
 
 # Index 0 = right eye, index 1 = left eye, everywhere in this package.
 EYES = (RIGHT_EYE, LEFT_EYE)
+
+
+def mouth_aspect_ratio(mouth):
+    """Return a scale-normalized mouth-opening ratio.
+
+    Ordered points: left corner, right corner, upper center, lower center.
+    """
+    mouth = np.asarray(mouth, dtype=np.float64)
+    if mouth.shape != (4, 2) or np.isnan(mouth).any():
+        return float("nan")
+
+    left_corner, right_corner, upper_center, lower_center = mouth
+    horizontal = np.linalg.norm(right_corner - left_corner)
+    if horizontal <= 1e-12:
+        return float("nan")
+    return float(np.linalg.norm(lower_center - upper_center) / horizontal)
 
 
 def eye_aspect_ratio(eye):

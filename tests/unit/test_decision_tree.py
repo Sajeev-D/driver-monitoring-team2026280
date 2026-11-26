@@ -1,8 +1,40 @@
 import numpy as np
 import pytest
 
+from src.driver_monitoring_ml.trees.criterion import information_gain
 from src.driver_monitoring_ml.trees.decision_tree import DecisionTreeClassifier
 from src.driver_monitoring_ml.trees.node import Node
+
+
+def _brute_force_best_split(classifier, X, y):
+    best_gain = -1
+    best_feature = None
+    best_threshold = None
+
+    num_features = X.shape[1]
+    if classifier.max_features is None:
+        features = range(num_features)
+    else:
+        k = max(1, round(classifier.max_features * num_features))
+        features = classifier.random_number_generator.choice(
+            num_features, k, replace=False
+        )
+
+    for feature in features:
+        for threshold in np.unique(X[:, feature]):
+            left_mask = X[:, feature] <= threshold
+            right_mask = ~left_mask
+            if not np.any(left_mask) or not np.any(right_mask):
+                continue
+
+            gain = information_gain(y, y[left_mask], y[right_mask])
+            if gain > best_gain:
+                best_gain = gain
+                best_feature = feature
+                best_threshold = threshold
+
+    return best_feature, best_threshold, best_gain
+
 
 # checking if hyperparameter initialization works
 def test_initialization_sets_parameters_and_root():
@@ -127,6 +159,41 @@ def test_find_best_split_returns_split_with_highest_gain():
     assert feature == 0
     assert threshold == 1
     assert gain == 0.5
+
+
+def test_find_best_split_matches_brute_force_with_repeated_values_and_ties():
+    X = np.array([
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [2, 2],
+        [2, 2],
+    ])
+    y = np.array([0, 0, 1, 1, 0, 0])
+    classifier = DecisionTreeClassifier()
+    reference_classifier = DecisionTreeClassifier()
+
+    actual = classifier._find_best_split(X, y)
+    expected = _brute_force_best_split(reference_classifier, X, y)
+
+    assert actual[:2] == expected[:2] == (0, 0)
+    assert actual[2] == pytest.approx(expected[2])
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_find_best_split_matches_brute_force_on_small_datasets(seed):
+    rng = np.random.RandomState(seed)
+    X = rng.randint(0, 5, size=(20, 4)).astype(float)
+    y = rng.randint(0, 2, size=20)
+    classifier = DecisionTreeClassifier()
+    reference_classifier = DecisionTreeClassifier()
+
+    actual = classifier._find_best_split(X, y)
+    expected = _brute_force_best_split(reference_classifier, X, y)
+
+    assert actual[:2] == expected[:2]
+    assert actual[2] == pytest.approx(expected[2])
 
 
 def test_find_best_split_returns_no_split_for_constant_feature():

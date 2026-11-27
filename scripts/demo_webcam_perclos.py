@@ -14,6 +14,7 @@ import csv
 import ctypes
 import logging
 import math
+import platform
 import sys
 import time
 from datetime import datetime
@@ -88,8 +89,12 @@ def parse_args():
     p.add_argument("--camera", type=int, default=0, help="Webcam index; default 0")
     p.add_argument("--video", type=Path, help="Optional recorded video instead of webcam")
     p.add_argument("--model", type=Path, default=REPO_ROOT / "models" / "face_landmarker.task")
-    p.add_argument("--width", type=int, default=640)
-    p.add_argument("--height", type=int, default=480)
+    p.add_argument("--width", type=int, default=None,
+                   help="Capture width (default 640, or 1280 for the Pi OV9281)")
+    p.add_argument("--height", type=int, default=None,
+                   help="Capture height (default 480, or 800 for the Pi OV9281)")
+    p.add_argument("--usb", action="store_true",
+                   help="On Raspberry Pi, use OpenCV/V4L2 instead of Picamera2 (CSI)")
     p.add_argument("--no-mirror", action="store_true", help="Do not mirror preview")
     p.add_argument("--open_image", "--open-image", "--alert-image", dest="open_image",
                    type=Path, help="Image of the driver with eyes fully open")
@@ -352,9 +357,55 @@ def draw_panel(height, metrics, calibration, buffer, face_found, right_ear, left
     return panel
 
 
+IS_PI = sys.platform == "linux" and platform.machine() == "aarch64"
+
+
+class PiCamCapture:
+    """cv2.VideoCapture-like wrapper around Picamera2 for the CSI OV9281 (mono)."""
+
+    def __init__(self, index, width, height, fps=30):
+        self._opened = False
+        self._fps = float(fps)
+        try:
+            from picamera2 import Picamera2
+            self.cam = Picamera2(index)
+            cfg = self.cam.create_video_configuration(
+                main={"size": (width, height), "format": "RGB888"},
+                controls={"FrameRate": fps},
+            )
+            self.cam.configure(cfg)
+            self.cam.start()
+            self._opened = True
+        except Exception as exc:  # no camera, bad overlay, picamera2 missing
+            print(f"Picamera2 open failed: {exc}")
+
+    def isOpened(self):
+        return self._opened
+
+    def set(self, *_):
+        return True  # resolution is fixed at configure time
+
+    def get(self, prop):
+        return self._fps if prop == cv2.CAP_PROP_FPS else 0.0
+
+    def read(self):
+        if not self._opened:
+            return False, None
+        # RGB888 from libcamera is already BGR-ordered for OpenCV.
+        return True, self.cam.capture_array()
+
+    def release(self):
+        if self._opened:
+            self.cam.stop()
+            self.cam.close()
+            self._opened = False
+
+
 def open_capture(args):
     if args.video:
         return cv2.VideoCapture(str(args.video))
+    if IS_PI and not args.usb:
+        return PiCamCapture(args.camera, args.width, args.height)
     if sys.platform == "darwin" and hasattr(cv2, "CAP_AVFOUNDATION"):
         cap = cv2.VideoCapture(args.camera, cv2.CAP_AVFOUNDATION)
         if cap.isOpened():
@@ -401,6 +452,11 @@ def make_csv_row(metrics, calibration, frame, ears, fps, prediction=None):
 
 def main():
     args = parse_args()
+    # OV9281 is 1280x800 native; other cameras keep the old 640x480 default.
+    if args.width is None:
+        args.width = 1280 if IS_PI and not args.usb else 640
+    if args.height is None:
+        args.height = 800 if IS_PI and not args.usb else 480
     if not args.model.is_file():
         raise SystemExit(f"Model not found: {args.model}")
     try:
@@ -422,7 +478,9 @@ def main():
     cap = open_capture(args)
     if not cap.isOpened():
         raise SystemExit("Cannot open camera/video. On Mac check System Settings > Privacy & Security > "
-                         "Camera permission for Terminal/VS Code, or use --camera 1.")
+                         "Camera permission for Terminal/VS Code, or use --camera 1. "
+                         "On the Pi check `rpicam-hello --list-cameras` and "
+                         "dtoverlay=ov9281 in /boot/firmware/config.txt.")
     if not args.video:
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)

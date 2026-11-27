@@ -1,14 +1,17 @@
-# 0.10.32 provides Windows x64 and Apple Silicon macOS ARM64 wheels.
-# Use Python 3.12 on both platforms; the code uses the MediaPipe Tasks API.
-mediapipe==0.10.32
+# MediaPipe Tasks API
+# Windows x64 and Apple Silicon macOS
+mediapipe==0.10.32; sys_platform != "linux" or platform_machine != "aarch64"
+
+# Raspberry Pi (Linux ARM64)
+mediapipe==1.2.3; sys_platform == "linux" and platform_machine == "aarch64"
+
 opencv-python>=4.8,<5
 numpy>=1.26,<3
 pytest>=8,<10
 
-xgboost 
-scikit-learn 
+xgboost
+scikit-learn
 joblib
-pandas  
-matplotlib 
+pandas
+matplotlib
 seaborn
-logging
